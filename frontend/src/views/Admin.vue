@@ -101,8 +101,8 @@
                     </span>
                     <!-- Payment Method Badge -->
                     <span class="px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-widest border"
-                      :class="rental.payment_method === 'cash_with_dp' ? 'bg-amber-50 text-amber-600 border-amber-100' : 'bg-indigo-50 text-indigo-600 border-indigo-100'">
-                      {{ rental.payment_method === 'cash_with_dp' ? 'Cash (DP)' : 'Transfer (Full)' }}
+                      :class="rental.rental_payments?.[0]?.payment_method === 'cash_with_dp' ? 'bg-amber-50 text-amber-600 border-amber-100' : 'bg-indigo-50 text-indigo-600 border-indigo-100'">
+                      {{ rental.rental_payments?.[0]?.payment_method === 'cash_with_dp' ? 'Cash (DP)' : 'Transfer (Full)' }}
                     </span>
                     <!-- Detail button -->
                     <button @click="openRentalDetail(rental)"
@@ -167,8 +167,8 @@
             <div class="flex items-center justify-between">
               <span class="text-sm font-semibold text-slate-500">Payment Method</span>
               <span class="px-3 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest border"
-                :class="selectedRental?.payment_method === 'cash_with_dp' ? 'bg-amber-50 text-amber-600 border-amber-100' : 'bg-indigo-50 text-indigo-600 border-indigo-100'">
-                {{ selectedRental?.payment_method === 'cash_with_dp' ? 'Cash (DP Paid Online)' : 'Transfer (Paid Full Online)' }}
+                :class="selectedRental?.rental_payments?.[0]?.payment_method === 'cash_with_dp' ? 'bg-amber-50 text-amber-600 border-amber-100' : 'bg-indigo-50 text-indigo-600 border-indigo-100'">
+                {{ selectedRental?.rental_payments?.[0]?.payment_method === 'cash_with_dp' ? 'Cash (DP Paid Online)' : 'Transfer (Paid Full Online)' }}
               </span>
             </div>
 
@@ -195,10 +195,47 @@
               </div>
             </div>
 
-            <!-- Delivery Address -->
-            <div class="bg-indigo-50 rounded-2xl p-5">
-              <p class="text-xs font-bold text-indigo-400 uppercase tracking-wider mb-2">📍 Delivery / Pickup Address</p>
-              <p class="text-slate-800 font-medium text-sm leading-relaxed">{{ selectedRental?.address || 'No address provided' }}</p>
+            <!-- Delivery Address & Contact -->
+            <div class="bg-indigo-50 rounded-2xl p-5 space-y-3">
+              <div>
+                <p class="text-xs font-bold text-indigo-400 uppercase tracking-wider mb-1">📍 Delivery / Pickup Address</p>
+                <p class="text-slate-800 font-medium text-sm leading-relaxed">{{ selectedRental?.rental_details?.[0]?.address || selectedRental?.address || 'No address provided' }}</p>
+              </div>
+              <div class="flex gap-4 border-t border-indigo-100 pt-3">
+                <div>
+                  <p class="text-[10px] font-bold text-indigo-400 uppercase tracking-wider mb-0.5">📞 Contact Phone</p>
+                  <p class="text-slate-800 font-medium text-sm">{{ selectedRental?.rental_details?.[0]?.phone_number || selectedRental?.user?.phone_number || '-' }}</p>
+                </div>
+                <div>
+                  <p class="text-[10px] font-bold text-indigo-400 uppercase tracking-wider mb-0.5">⏰ Pickup Time</p>
+                  <p class="text-slate-800 font-medium text-sm">{{ selectedRental?.rental_details?.[0]?.pickup_time || '-' }}</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Documents -->
+            <div v-if="selectedRental?.rental_details?.[0]?.ktp_url || selectedRental?.rental_details?.[0]?.sim_url" class="bg-slate-50 rounded-2xl p-5">
+              <p class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">Verification Documents</p>
+              <div class="grid grid-cols-2 gap-4">
+                <div v-if="selectedRental?.rental_details?.[0]?.ktp_url">
+                  <p class="text-[10px] font-bold text-slate-500 mb-1">KTP (ID Card)</p>
+                  <a :href="selectedRental.rental_details[0].ktp_url" target="_blank" class="block rounded-lg overflow-hidden border border-slate-200 hover:border-indigo-500 transition-colors relative group">
+                    <img :src="selectedRental.rental_details[0].ktp_url" class="w-full h-24 object-cover" />
+                    <div class="absolute inset-0 bg-indigo-900/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                      <span class="text-white text-xs font-bold bg-indigo-600 px-2 py-1 rounded">View Full</span>
+                    </div>
+                  </a>
+                </div>
+                <div v-if="selectedRental?.rental_details?.[0]?.sim_url">
+                  <p class="text-[10px] font-bold text-slate-500 mb-1">SIM (Driver's License)</p>
+                  <a :href="selectedRental.rental_details[0].sim_url" target="_blank" class="block rounded-lg overflow-hidden border border-slate-200 hover:border-indigo-500 transition-colors relative group">
+                    <img :src="selectedRental.rental_details[0].sim_url" class="w-full h-24 object-cover" />
+                    <div class="absolute inset-0 bg-indigo-900/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+                      <span class="text-white text-xs font-bold bg-indigo-600 px-2 py-1 rounded">View Full</span>
+                    </div>
+                  </a>
+                </div>
+              </div>
             </div>
 
             <!-- Period & Financials -->
@@ -213,18 +250,18 @@
               </div>
               <div class="bg-slate-50 rounded-2xl p-4">
                 <p class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">💰 Total Price</p>
-                <p class="font-bold text-slate-900 text-sm">Rp{{ formatPrice(selectedRental?.total_price) }}</p>
+                <p class="font-bold text-slate-900 text-sm">Rp{{ formatPrice(selectedRental?.rental_payments?.[0]?.total_price) }}</p>
               </div>
               <div class="bg-indigo-50 rounded-2xl p-4">
-                <p class="text-xs font-bold text-indigo-400 uppercase tracking-wider mb-1">✅ {{ selectedRental?.payment_method === 'full_transfer' ? 'Paid Full' : 'DP Paid' }}</p>
-                <p class="font-bold text-indigo-700 text-sm">Rp{{ formatPrice(selectedRental?.dp_amount) }}</p>
+                <p class="text-xs font-bold text-indigo-400 uppercase tracking-wider mb-1">✅ {{ selectedRental?.rental_payments?.[0]?.payment_method === 'full_transfer' ? 'Paid Full' : 'DP Paid' }}</p>
+                <p class="font-bold text-indigo-700 text-sm">Rp{{ formatPrice(selectedRental?.rental_payments?.[0]?.dp_amount) }}</p>
               </div>
             </div>
 
             <!-- Remaining -->
-            <div v-if="(selectedRental?.total_price - selectedRental?.dp_amount) > 0" class="bg-amber-50 border border-amber-100 rounded-2xl p-4 flex justify-between items-center">
+            <div v-if="((selectedRental?.rental_payments?.[0]?.total_price || 0) - (selectedRental?.rental_payments?.[0]?.dp_amount || 0)) > 0" class="bg-amber-50 border border-amber-100 rounded-2xl p-4 flex justify-between items-center">
               <span class="text-sm font-semibold text-amber-700">Remaining Balance</span>
-              <span class="font-black text-amber-800">Rp{{ formatPrice((selectedRental?.total_price || 0) - (selectedRental?.dp_amount || 0)) }}</span>
+              <span class="font-black text-amber-800">Rp{{ formatPrice((selectedRental?.rental_payments?.[0]?.total_price || 0) - (selectedRental?.rental_payments?.[0]?.dp_amount || 0)) }}</span>
             </div>
           </div>
 
@@ -268,7 +305,8 @@
           </div>
           <div>
             <p class="text-xs font-bold text-indigo-600 uppercase tracking-wider mb-1">{{ car.brand }} • {{ car.year }}</p>
-            <h3 class="font-bold text-slate-900 leading-tight mb-1">{{ car.name }}</h3>
+            <h3 class="font-bold text-slate-900 leading-tight mb-0.5">{{ car.name }}</h3>
+            <p class="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">{{ car.plate_number || 'NO PLATE' }}</p>
             <p class="text-sm text-slate-500">Rp{{ formatPrice(car.price_per_day) }}/day</p>
           </div>
           <div class="ml-auto flex gap-2">
@@ -381,7 +419,7 @@
           
           <div class="p-8 overflow-y-auto">
             <form @submit.prevent="handleSaveCar" class="space-y-5">
-              <div class="grid grid-cols-2 gap-5">
+              <div class="grid grid-cols-3 gap-5">
                 <div>
                   <label class="block text-sm font-semibold text-slate-700 mb-2">Brand</label>
                   <input v-model="carForm.brand" type="text" required class="block w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all shadow-sm" placeholder="Toyota">
@@ -389,6 +427,10 @@
                 <div>
                   <label class="block text-sm font-semibold text-slate-700 mb-2">Model Name</label>
                   <input v-model="carForm.name" type="text" required class="block w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all shadow-sm" placeholder="Avanza Veloz">
+                </div>
+                <div>
+                  <label class="block text-sm font-semibold text-slate-700 mb-2">Plate Number</label>
+                  <input v-model="carForm.plate_number" type="text" required class="block w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-all shadow-sm uppercase" placeholder="DK 1234 AB">
                 </div>
               </div>
 
@@ -492,6 +534,7 @@ const imageFile = ref(null)
 const carForm = ref({
   name: '',
   brand: '',
+  plate_number: '',
   year: new Date().getFullYear(),
   price_per_day: '',
   category: '',
@@ -525,7 +568,7 @@ const openRentalDetail = (rental) => {
 const fetchRentals = async () => {
   const { data, error } = await supabase
     .from('rentals')
-    .select('*, user:profiles(full_name, phone_number), car:cars(name, brand)')
+    .select('*, user:profiles(full_name, phone_number), car:cars(name, brand, plate_number), rental_details(address, phone_number, pickup_time, ktp_url, sim_url), rental_payments(*)')
     .order('created_at', { ascending: false })
   
   if (!error && data) rentals.value = data
@@ -727,7 +770,7 @@ const openAddCar = () => {
   isEditing.value = false
   editingCarId.value = null
   carForm.value = {
-    name: '', brand: '', year: new Date().getFullYear(),
+    name: '', brand: '', plate_number: '', year: new Date().getFullYear(),
     price_per_day: '', category: categories.value[0]?.name || '', description: '',
     transmission: 'Automatic', seats: 4, fuel: 'Gasoline'
   }
@@ -741,6 +784,7 @@ const openEditCar = (car) => {
   carForm.value = {
     name: car.name,
     brand: car.brand,
+    plate_number: car.plate_number || '',
     year: car.year,
     price_per_day: car.price_per_day,
     category: car.category || 'Premium Car',
@@ -800,6 +844,7 @@ const handleSaveCar = async () => {
   const payload = {
     name: carForm.value.name,
     brand: carForm.value.brand,
+    plate_number: carForm.value.plate_number?.toUpperCase(),
     year: parseInt(carForm.value.year),
     price_per_day: parseFloat(carForm.value.price_per_day),
     category: carForm.value.category,

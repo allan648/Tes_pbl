@@ -78,7 +78,10 @@
 
                 <!-- Info -->
                 <div class="flex-grow min-w-0">
-                  <p class="text-[10px] font-black text-indigo-500 uppercase tracking-widest">{{ rental.car?.brand }}</p>
+                  <div class="flex items-center gap-2 mb-1">
+                    <p class="text-[10px] font-black text-indigo-500 uppercase tracking-widest">{{ rental.car?.brand }}</p>
+                    <span class="text-[9px] font-bold bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded-md uppercase tracking-tight">{{ rental.car?.plate_number || 'N/A' }}</span>
+                  </div>
                   <h3 class="font-black text-slate-900 text-lg leading-tight">{{ rental.car?.name }}</h3>
                   <div class="flex items-center gap-1.5 mt-1 text-xs text-slate-500">
                     <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
@@ -157,7 +160,7 @@
                   <span class="text-2xl shrink-0">😔</span>
                   <div>
                     <p class="font-bold text-rose-700 text-sm">Your booking was rejected</p>
-                    <p class="text-rose-600 text-xs mt-1">Down Payment of <strong>Rp{{ formatPrice(rental.dp_amount) }}</strong> will be refunded within 3–5 business days. Check your email for details.</p>
+                    <p class="text-rose-600 text-xs mt-1">Down Payment of <strong>Rp{{ formatPrice(rental.rental_payments?.[0]?.dp_amount) }}</strong> will be refunded within 3–5 business days. Check your email for details.</p>
                   </div>
                 </div>
 
@@ -167,7 +170,7 @@
                   <span class="text-2xl shrink-0">💰</span>
                   <div>
                     <p class="font-bold text-amber-700 text-sm">Prepare your remaining balance</p>
-                    <p class="text-amber-600 text-xs mt-1">Please prepare <strong>Rp{{ formatPrice(rental.total_price - rental.dp_amount) }}</strong> for payment upon car pickup/delivery.</p>
+                    <p class="text-amber-600 text-xs mt-1">Please prepare <strong>Rp{{ formatPrice((rental.rental_payments?.[0]?.total_price || 0) - (rental.rental_payments?.[0]?.dp_amount || 0)) }}</strong> for payment upon car pickup/delivery.</p>
                   </div>
                 </div>
 
@@ -185,15 +188,15 @@
                 <div class="mt-5 grid grid-cols-3 gap-3">
                   <div class="bg-slate-50 rounded-xl p-3 text-center">
                     <p class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Total</p>
-                    <p class="text-sm font-black text-slate-900 mt-0.5">Rp{{ formatPrice(rental.total_price) }}</p>
+                    <p class="text-sm font-black text-slate-900 mt-0.5">Rp{{ formatPrice(rental.rental_payments?.[0]?.total_price) }}</p>
                   </div>
                   <div class="bg-indigo-50 rounded-xl p-3 text-center">
-                    <p class="text-[10px] text-indigo-400 font-bold uppercase tracking-wider">{{ rental.payment_method === 'full_transfer' ? 'Paid Full' : 'DP Paid' }}</p>
-                    <p class="text-sm font-black text-indigo-700 mt-0.5">Rp{{ formatPrice(rental.dp_amount) }}</p>
+                    <p class="text-[10px] text-indigo-400 font-bold uppercase tracking-wider">{{ rental.rental_payments?.[0]?.payment_method === 'full_transfer' ? 'Paid Full' : 'DP Paid' }}</p>
+                    <p class="text-sm font-black text-indigo-700 mt-0.5">Rp{{ formatPrice(rental.rental_payments?.[0]?.dp_amount) }}</p>
                   </div>
                   <div class="bg-slate-50 rounded-xl p-3 text-center">
                     <p class="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Remaining</p>
-                    <p class="text-sm font-black text-slate-900 mt-0.5">Rp{{ formatPrice(rental.total_price - rental.dp_amount) }}</p>
+                    <p class="text-sm font-black text-slate-900 mt-0.5">Rp{{ formatPrice((rental.rental_payments?.[0]?.total_price || 0) - (rental.rental_payments?.[0]?.dp_amount || 0)) }}</p>
                   </div>
                 </div>
               </div>
@@ -224,7 +227,7 @@ let realtimeChannel = null
 const fetchOrders = async () => {
   const { data, error } = await supabase
     .from('rentals')
-    .select('*, car:cars(name, brand, image_url)')
+    .select('*, car:cars(name, brand, plate_number, image_url), rental_payments(*)')
     .eq('user_id', store.user.id)
     .order('created_at', { ascending: false })
 

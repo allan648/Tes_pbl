@@ -138,6 +138,7 @@ app.get('/api/config/midtrans', (req, res) => {
 app.post('/api/rentals/book', async (req, res) => {
   const { 
     user_id, car_id, start_date, end_date, address, 
+    pickup_time, phone_number, ktp_url, sim_url,
     total_price, dp_amount, user_name, user_email, car_name,
     payment_method // 'transfer' or 'cash_on_delivery'
   } = req.body;
@@ -151,17 +152,43 @@ app.post('/api/rentals/book', async (req, res) => {
       car_id,
       start_date,
       end_date,
-      address,
-      total_price,
-      dp_amount: payment_method === 'full_transfer' ? total_price : dp_amount,
-      midtrans_order_id: orderId,
-      status: 'pending_dp',
-      payment_method: payment_method || 'cash_with_dp'
+      status: 'pending_dp'
     }).select().single();
 
     if (insertError) {
       console.error('Supabase Insert Error:', insertError);
       throw insertError;
+    }
+
+    // Insert into rental_details (Normalization)
+    const { error: detailsError } = await supabase.from('rental_details').insert({
+      rental_id: rental.id,
+      address,
+      pickup_time,
+      phone_number,
+      ktp_url,
+      sim_url
+    });
+
+    if (detailsError) {
+      console.error('Supabase Details Insert Error:', detailsError);
+      // We don't throw here to avoid breaking the payment flow if details fail,
+      // but in production, we should handle this transactionally.
+    }
+
+    // Insert into rental_payments (Normalization)
+    const { error: paymentError } = await supabase.from('rental_payments').insert({
+      rental_id: rental.id,
+      total_price,
+      dp_amount: payment_method === 'full_transfer' ? total_price : dp_amount,
+      payment_method: payment_method || 'cash_with_dp',
+      midtrans_order_id: orderId,
+      payment_status: 'pending'
+    });
+
+    if (paymentError) {
+      console.error('Supabase Payment Insert Error:', paymentError);
+      throw paymentError;
     }
 
     // Determine amount to pay in Midtrans
@@ -227,16 +254,30 @@ app.post('/api/rentals/webhook', async (req, res) => {
       rentalStatus = 'rejected';
     }
 
-    if (rentalStatus === 'dp_paid') {
-      // Update the rental record
-      const { error } = await supabase
-        .from('rentals')
-        .update({ status: rentalStatus, midtrans_transaction_id: transactionId })
-        .eq('midtrans_order_id', orderId);
+    if (rentalStatus === 'dp_paid' || rentalStatus === 'rejected') {
+      // Find the rental_id from rental_payments
+      const { data: payment } = await supabase
+        .from('rental_payments')
+        .select('rental_id')
+        .eq('midtrans_order_id', orderId)
+        .single();
+        
+      if (payment) {
+        // Update the payment record
+        await supabase
+          .from('rental_payments')
+          .update({ payment_status: rentalStatus, midtrans_transaction_id: transactionId })
+          .eq('midtrans_order_id', orderId);
 
-      if (error) throw error;
-      
-      console.log(`[Webhook] Order ${orderId} successfully updated to dp_paid`);
+        // Update the rental record
+        const { error } = await supabase
+          .from('rentals')
+          .update({ status: rentalStatus })
+          .eq('id', payment.rental_id);
+
+        if (error) throw error;
+        console.log(`[Webhook] Order ${orderId} successfully updated to ${rentalStatus}`);
+      }
     }
 
     res.status(200).json({ status: 'OK' });
@@ -252,25 +293,28 @@ app.post('/api/rentals/retry-payment', async (req, res) => {
   try {
     const { data: rental, error: fetchError } = await supabase
       .from('rentals')
-      .select('*, car:cars(name, brand)')
+      .select('*, car:cars(name, brand), rental_payments(*)')
       .eq('id', rental_id)
       .single();
 
     if (fetchError || !rental) return res.status(404).json({ success: false, message: 'Rental not found' });
     if (rental.status !== 'pending_dp') return res.status(400).json({ success: false, message: 'Only pending rentals can be paid' });
 
+    const paymentInfo = rental.rental_payments?.[0];
+    if (!paymentInfo) return res.status(404).json({ success: false, message: 'Payment info not found' });
+
     // Get customer profile
     const { data: profile } = await supabase.from('profiles').select('full_name').eq('id', rental.user_id).single();
     const { data: authUser } = await supabase.auth.admin.getUserById(rental.user_id);
 
-    const isFullPayment = rental.payment_method === 'full_transfer';
-    const amountToPay = isFullPayment ? rental.total_price : rental.dp_amount;
+    const isFullPayment = paymentInfo.payment_method === 'full_transfer';
+    const amountToPay = isFullPayment ? paymentInfo.total_price : paymentInfo.dp_amount;
 
     // Generate a NEW order_id for Midtrans (Midtrans doesn't allow duplicate order_id)
     const newOrderId = `RENTAL-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     
-    // Update the rental record with the new order_id
-    await supabase.from('rentals').update({ midtrans_order_id: newOrderId }).eq('id', rental_id);
+    // Update the rental payment record with the new order_id
+    await supabase.from('rental_payments').update({ midtrans_order_id: newOrderId }).eq('rental_id', rental_id);
 
     const parameter = {
       transaction_details: {
@@ -303,12 +347,15 @@ app.post('/api/rentals/update-status', async (req, res) => {
   const { rental_id, status, midtrans_transaction_id } = req.body;
   try {
     const updatePayload = { status };
-    if (midtrans_transaction_id) updatePayload.midtrans_transaction_id = midtrans_transaction_id;
 
     const { error } = await supabase
       .from('rentals')
       .update(updatePayload)
       .eq('id', rental_id);
+
+    if (midtrans_transaction_id) {
+       await supabase.from('rental_payments').update({ midtrans_transaction_id, payment_status: status }).eq('rental_id', rental_id);
+    }
 
     if (error) throw error;
     console.log(`[Status Update] Rental ${rental_id} → ${status}`);
@@ -334,16 +381,18 @@ app.post('/api/rentals/approve', async (req, res) => {
   try {
     const { data: rental, error: fetchError } = await supabase
       .from('rentals')
-      .select('*, user:profiles(phone_number, full_name), car:cars(name, brand)')
+      .select('*, user:profiles(phone_number, full_name), car:cars(name, brand), rental_payments(*)')
       .eq('id', rental_id)
       .single();
 
     if (fetchError || !rental) {
       return res.status(404).json({ success: false, message: 'Rental not found' });
     }
+    const paymentInfo = rental.rental_payments?.[0];
+    
     if (rental.status !== 'dp_paid') {
       // Allow approval for Cash even if not dp_paid
-      if (!(rental.payment_method === 'cash_on_delivery' && rental.status === 'pending_dp')) {
+      if (!(paymentInfo?.payment_method === 'cash_on_delivery' && rental.status === 'pending_dp')) {
         return res.status(400).json({ success: false, message: `Cannot approve rental with status: ${rental.status}` });
       }
     }
@@ -364,7 +413,7 @@ app.post('/api/rentals/approve', async (req, res) => {
     await supabase.from('cars').update({ status: 'rented' }).eq('id', rental.car_id);
 
     // Send email notification
-    const remainingBalance = (rental.total_price - rental.dp_amount).toLocaleString('id-ID');
+    const remainingBalance = (paymentInfo?.total_price - paymentInfo?.dp_amount).toLocaleString('id-ID');
     if (customerEmail) {
       await sendEmail(
         customerEmail,
@@ -385,8 +434,8 @@ app.post('/api/rentals/approve', async (req, res) => {
               <tr><td style="padding: 6px 0; color: #64748b;">Vehicle</td><td style="padding: 6px 0; font-weight: bold; color: #1e293b;">${rental.car.brand} ${rental.car.name}</td></tr>
               <tr><td style="padding: 6px 0; color: #64748b;">Pickup Date</td><td style="padding: 6px 0; font-weight: bold; color: #1e293b;">${rental.start_date}</td></tr>
               <tr><td style="padding: 6px 0; color: #64748b;">Return Date</td><td style="padding: 6px 0; font-weight: bold; color: #1e293b;">${rental.end_date}</td></tr>
-              <tr><td style="padding: 6px 0; color: #64748b;">Delivery Address</td><td style="padding: 6px 0; font-weight: bold; color: #1e293b;">${rental.address}</td></tr>
-              <tr><td style="padding: 6px 0; color: #64748b;">DP Paid</td><td style="padding: 6px 0; font-weight: bold; color: #4f46e5;">Rp${Number(rental.dp_amount).toLocaleString('id-ID')}</td></tr>
+              <tr><td style="padding: 6px 0; color: #64748b;">Delivery Address</td><td style="padding: 6px 0; font-weight: bold; color: #1e293b;">Check Dashboard</td></tr>
+              <tr><td style="padding: 6px 0; color: #64748b;">DP Paid</td><td style="padding: 6px 0; font-weight: bold; color: #4f46e5;">Rp${Number(paymentInfo?.dp_amount || 0).toLocaleString('id-ID')}</td></tr>
             </table>
           </div>
 
@@ -416,13 +465,14 @@ app.post('/api/rentals/complete', async (req, res) => {
   try {
     const { data: rental, error: fetchError } = await supabase
       .from('rentals')
-      .select('*, user:profiles(phone_number, full_name), car:cars(name, brand)')
+      .select('*, user:profiles(phone_number, full_name), car:cars(name, brand), rental_payments(*)')
       .eq('id', rental_id)
       .single();
 
     if (fetchError || !rental) {
       return res.status(404).json({ success: false, message: 'Rental not found' });
     }
+    const paymentInfo = rental.rental_payments?.[0];
     if (rental.status !== 'active') {
       return res.status(400).json({ success: false, message: `Cannot complete rental with status: ${rental.status}` });
     }
@@ -462,7 +512,7 @@ app.post('/api/rentals/complete', async (req, res) => {
             <table style="width: 100%; border-collapse: collapse;">
               <tr><td style="padding: 6px 0; color: #64748b;">Vehicle</td><td style="padding: 6px 0; font-weight: bold; color: #1e293b;">${rental.car.brand} ${rental.car.name}</td></tr>
               <tr><td style="padding: 6px 0; color: #64748b;">Rental Period</td><td style="padding: 6px 0; font-weight: bold; color: #1e293b;">${rental.start_date} → ${rental.end_date}</td></tr>
-              <tr><td style="padding: 6px 0; color: #64748b;">Total Paid</td><td style="padding: 6px 0; font-weight: bold; color: #16a34a;">Rp${Number(rental.total_price).toLocaleString('id-ID')}</td></tr>
+              <tr><td style="padding: 6px 0; color: #64748b;">Total Paid</td><td style="padding: 6px 0; font-weight: bold; color: #16a34a;">Rp${Number(paymentInfo?.total_price || 0).toLocaleString('id-ID')}</td></tr>
             </table>
           </div>
 
@@ -489,7 +539,7 @@ app.post('/api/rentals/reject', async (req, res) => {
     // Get rental + user info for rejection
     const { data: rental, error: fetchError } = await supabase
       .from('rentals')
-      .select('*, user:profiles(phone_number, full_name)')
+      .select('*, user:profiles(phone_number, full_name), rental_payments(*)')
       .eq('id', rental_id)
       .single();
 
@@ -505,7 +555,8 @@ app.post('/api/rentals/reject', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Cannot reject and refund this rental because it is not dp_paid' });
     }
 
-    if (!rental.midtrans_order_id) {
+    const paymentInfo = rental.rental_payments?.[0];
+    if (!paymentInfo || !paymentInfo.midtrans_order_id) {
        return res.status(400).json({ success: false, message: 'No Midtrans Order ID found for this rental' });
     }
 
@@ -516,12 +567,12 @@ app.post('/api/rentals/reject', async (req, res) => {
 
     try {
       const refundParams = {
-        refund_key: `refund-${rental.midtrans_order_id}-${Date.now()}`,
-        amount: Math.round(rental.dp_amount),
+        refund_key: `refund-${paymentInfo.midtrans_order_id}-${Date.now()}`,
+        amount: Math.round(paymentInfo.dp_amount),
         reason: 'Rejected by Admin'
       };
       
-      const refundResponse = await coreApi.transaction.refund(rental.midtrans_order_id, refundParams);
+      const refundResponse = await coreApi.transaction.refund(paymentInfo.midtrans_order_id, refundParams);
       console.log('Midtrans Refund Response:', refundResponse);
       refundSuccess = true;
     } catch (midtransErr) {
@@ -559,8 +610,8 @@ app.post('/api/rentals/reject', async (req, res) => {
             <p style="color: #64748b;">Hi <strong>${rental.user.full_name}</strong>, unfortunately your rental booking has been rejected by our team.</p>
             
             <div style="background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; padding: 20px; margin: 20px 0;">
-              <p style="margin: 0; color: #b91c1c;"><strong>Order ID:</strong> ${rental.midtrans_order_id}</p>
-              <p style="margin: 8px 0 0; color: #b91c1c;"><strong>Refund Amount:</strong> Rp${Number(rental.dp_amount).toLocaleString('id-ID')}${refundMessage}</p>
+              <p style="margin: 0; color: #b91c1c;"><strong>Order ID:</strong> ${paymentInfo.midtrans_order_id}</p>
+              <p style="margin: 8px 0 0; color: #b91c1c;"><strong>Refund Amount:</strong> Rp${Number(paymentInfo.dp_amount).toLocaleString('id-ID')}${refundMessage}</p>
             </div>
 
             <p style="color: #64748b; font-size: 14px;">Your Down Payment will be refunded to your original payment method within 3-5 business days. We apologize for any inconvenience.</p>

@@ -196,6 +196,10 @@
                 <span class="block text-slate-400 text-xs font-bold uppercase tracking-wider mb-1">Status</span>
                 <span class="block text-emerald-600 font-bold">Available</span>
               </div>
+              <div class="bg-indigo-50 rounded-2xl p-4 border border-indigo-100">
+                <span class="block text-indigo-400 text-xs font-bold uppercase tracking-wider mb-1">Plate</span>
+                <span class="block text-indigo-700 font-black uppercase tracking-widest">{{ selectedCarDetail?.plate_number || '-' }}</span>
+              </div>
               <div class="bg-slate-50 rounded-2xl p-4 border border-slate-100">
                 <span class="block text-slate-400 text-xs font-bold uppercase tracking-wider mb-1">Transmission</span>
                 <span class="block text-slate-800 font-bold">{{ selectedCarDetail?.transmission || 'Automatic' }}</span>
@@ -249,50 +253,126 @@
           
           <div class="p-6 sm:p-8 overflow-y-auto flex-grow bg-white">
             <div class="space-y-5">
-              <div class="grid grid-cols-2 gap-4">
-                <div>
-                  <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Pickup Date</label>
-                  <input type="date" v-model="bookingForm.startDate" class="w-full bg-slate-50 border-transparent focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-200 rounded-xl px-4 py-3 text-sm transition-all" />
+              
+              <!-- Step Progress -->
+              <div class="flex items-center justify-between mb-8 relative">
+                <div class="absolute left-0 top-1/2 -translate-y-1/2 w-full h-1 bg-slate-100 z-0 rounded-full"></div>
+                <div class="absolute left-0 top-1/2 -translate-y-1/2 h-1 bg-indigo-500 z-0 rounded-full transition-all duration-300" :style="{ width: ((bookingStep - 1) / 2) * 100 + '%' }"></div>
+                
+                <div class="relative z-10 flex flex-col items-center gap-2">
+                  <div class="w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm transition-colors shadow-sm" :class="bookingStep >= 1 ? 'bg-indigo-600 text-white border-2 border-indigo-200' : 'bg-white text-slate-400 border-2 border-slate-200'">1</div>
+                  <span class="text-[10px] font-bold uppercase tracking-wider" :class="bookingStep >= 1 ? 'text-indigo-600' : 'text-slate-400'">Details</span>
                 </div>
-                <div>
-                  <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Return Date</label>
-                  <input type="date" v-model="bookingForm.endDate" class="w-full bg-slate-50 border-transparent focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-200 rounded-xl px-4 py-3 text-sm transition-all" />
+                <div class="relative z-10 flex flex-col items-center gap-2">
+                  <div class="w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm transition-colors shadow-sm" :class="bookingStep >= 2 ? 'bg-indigo-600 text-white border-2 border-indigo-200' : 'bg-white text-slate-400 border-2 border-slate-200'">2</div>
+                  <span class="text-[10px] font-bold uppercase tracking-wider" :class="bookingStep >= 2 ? 'text-indigo-600' : 'text-slate-400'">Documents</span>
+                </div>
+                <div class="relative z-10 flex flex-col items-center gap-2">
+                  <div class="w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm transition-colors shadow-sm" :class="bookingStep >= 3 ? 'bg-indigo-600 text-white border-2 border-indigo-200' : 'bg-white text-slate-400 border-2 border-slate-200'">3</div>
+                  <span class="text-[10px] font-bold uppercase tracking-wider" :class="bookingStep >= 3 ? 'text-indigo-600' : 'text-slate-400'">Payment</span>
                 </div>
               </div>
-              
-              <transition name="fade">
-                <div v-if="totalDays > 0" class="bg-gradient-to-br from-indigo-50 to-cyan-50 rounded-2xl p-5 border border-indigo-100/50 mt-6 relative overflow-hidden">
-                  <div class="absolute top-0 right-0 w-32 h-32 bg-indigo-500/10 rounded-full blur-2xl -mr-10 -mt-10"></div>
-                  
-                  <div class="flex justify-between items-center mb-3">
-                    <span class="text-slate-600 font-medium">Rental Duration</span>
-                    <span class="bg-white px-3 py-1 rounded-lg text-indigo-700 font-bold shadow-sm text-sm">{{ totalDays }} Days</span>
+
+              <!-- STEP 1: Details -->
+              <div v-show="bookingStep === 1" class="space-y-4 animate-in fade-in slide-in-from-right-4 duration-300">
+                <div class="grid grid-cols-2 gap-4">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Pickup Date</label>
+                    <input type="date" v-model="bookingForm.startDate" class="w-full bg-slate-50 border-transparent focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-200 rounded-xl px-4 py-3 text-sm transition-all" />
                   </div>
-                  
-                  <div class="flex justify-between items-center mb-4">
-                    <span class="text-slate-600 font-medium">Estimated Total</span>
-                    <span class="text-slate-900 font-bold">Rp{{ formatPrice(totalPrice) }}</span>
-                  </div>
-                  
-                  <div class="pt-4 border-t border-indigo-200/50 flex justify-between items-center">
-                    <div>
-                      <span class="block text-indigo-800 font-bold text-sm">Down Payment (30%)</span>
-                      <span class="block text-indigo-600/70 text-xs mt-0.5">Must be paid now</span>
-                    </div>
-                    <span class="font-black text-indigo-700 text-2xl">Rp{{ formatPrice(dpAmount) }}</span>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Return Date</label>
+                    <input type="date" v-model="bookingForm.endDate" class="w-full bg-slate-50 border-transparent focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-200 rounded-xl px-4 py-3 text-sm transition-all" />
                   </div>
                 </div>
-              </transition>
+                
+                <div class="grid grid-cols-2 gap-4">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Pickup/Return Time</label>
+                    <input type="time" v-model="bookingForm.pickupTime" class="w-full bg-slate-50 border-transparent focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-200 rounded-xl px-4 py-3 text-sm transition-all" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Contact Phone</label>
+                    <input type="tel" v-model="bookingForm.phoneNumber" class="w-full bg-slate-50 border-transparent focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-200 rounded-xl px-4 py-3 text-sm transition-all" placeholder="0812..." />
+                  </div>
+                </div>
+                
+                <div>
+                  <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Delivery/Pickup Address</label>
+                  <textarea v-model="bookingForm.address" rows="2" class="w-full bg-slate-50 border-transparent focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-200 rounded-xl px-4 py-3 text-sm transition-all" placeholder="Enter your full address in Bali..."></textarea>
+                </div>
+              </div>
+
+              <!-- STEP 2: Documents -->
+              <div v-show="bookingStep === 2" class="space-y-5 animate-in fade-in slide-in-from-right-4 duration-300">
+                <div class="bg-indigo-50 rounded-xl p-4 border border-indigo-100 mb-2">
+                  <p class="text-sm text-indigo-800 font-medium flex gap-2"><svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg> Identity verification is required before proceeding to payment.</p>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Upload KTP (ID Card)</label>
+                  <label class="flex flex-col items-center justify-center w-full h-24 border-2 border-slate-300 border-dashed rounded-xl cursor-pointer bg-slate-50 hover:bg-slate-100 transition-colors" :class="{'border-emerald-400 bg-emerald-50': bookingForm.ktpFile}">
+                    <div class="flex flex-col items-center justify-center pt-5 pb-6">
+                      <svg v-if="!bookingForm.ktpFile" class="w-6 h-6 mb-2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                      <svg v-else class="w-6 h-6 mb-2 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                      <p class="text-xs font-medium" :class="bookingForm.ktpFile ? 'text-emerald-600' : 'text-slate-500'">{{ bookingForm.ktpFile ? bookingForm.ktpFile.name : 'Click to upload KTP image' }}</p>
+                    </div>
+                    <input type="file" class="hidden" accept="image/*" @change="(e) => bookingForm.ktpFile = e.target.files[0]" />
+                  </label>
+                </div>
+                <div>
+                  <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Upload Driver's License (SIM)</label>
+                  <label class="flex flex-col items-center justify-center w-full h-24 border-2 border-slate-300 border-dashed rounded-xl cursor-pointer bg-slate-50 hover:bg-slate-100 transition-colors" :class="{'border-emerald-400 bg-emerald-50': bookingForm.simFile}">
+                    <div class="flex flex-col items-center justify-center pt-5 pb-6">
+                      <svg v-if="!bookingForm.simFile" class="w-6 h-6 mb-2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                      <svg v-else class="w-6 h-6 mb-2 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                      <p class="text-xs font-medium" :class="bookingForm.simFile ? 'text-emerald-600' : 'text-slate-500'">{{ bookingForm.simFile ? bookingForm.simFile.name : 'Click to upload SIM image' }}</p>
+                    </div>
+                    <input type="file" class="hidden" accept="image/*" @change="(e) => bookingForm.simFile = e.target.files[0]" />
+                  </label>
+                </div>
+              </div>
+
+              <!-- STEP 3: Payment -->
+              <div v-show="bookingStep === 3" class="space-y-4 animate-in fade-in slide-in-from-right-4 duration-300">
+                <transition name="fade">
+                  <div v-if="totalDays > 0" class="bg-gradient-to-br from-indigo-50 to-cyan-50 rounded-2xl p-5 border border-indigo-100/50 relative overflow-hidden">
+                    <div class="absolute top-0 right-0 w-32 h-32 bg-indigo-500/10 rounded-full blur-2xl -mr-10 -mt-10"></div>
+                    
+                    <div class="flex justify-between items-center mb-3">
+                      <span class="text-slate-600 font-medium">Rental Duration</span>
+                      <span class="bg-white px-3 py-1 rounded-lg text-indigo-700 font-bold shadow-sm text-sm">{{ totalDays }} Days</span>
+                    </div>
+                    
+                    <div class="flex justify-between items-center mb-4">
+                      <span class="text-slate-600 font-medium">Estimated Total</span>
+                      <span class="text-slate-900 font-bold">Rp{{ formatPrice(totalPrice) }}</span>
+                    </div>
+                    
+                    <div class="pt-4 border-t border-indigo-200/50 flex justify-between items-center">
+                      <div>
+                        <span class="block text-indigo-800 font-bold text-sm">Down Payment (30%)</span>
+                        <span class="block text-indigo-600/70 text-xs mt-0.5">Must be paid now</span>
+                      </div>
+                      <span class="font-black text-indigo-700 text-2xl">Rp{{ formatPrice(dpAmount) }}</span>
+                    </div>
+                  </div>
+                </transition>
+              </div>
+
             </div>
           </div>
           
-          <div class="p-6 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row justify-end gap-3 rounded-b-[2rem]">
+          <div class="p-6 bg-slate-50 border-t border-slate-100 flex flex-col sm:flex-row justify-between gap-3 rounded-b-[2rem]">
             <button @click="showModal = false" class="px-6 py-3 text-slate-600 hover:bg-slate-200 rounded-xl transition font-semibold text-sm">Cancel</button>
-            <button @click="processDP" :disabled="isProcessing || totalDays <= 0" class="bg-indigo-600 hover:bg-indigo-500 text-white px-8 py-3 rounded-xl transition-all font-semibold text-sm shadow-lg shadow-indigo-500/30 disabled:opacity-50 disabled:shadow-none flex items-center justify-center gap-2 group">
-              <svg v-if="isProcessing" class="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
-              <span>{{ isProcessing ? 'Processing...' : 'Pay Down Payment Now' }}</span>
-              <svg v-if="!isProcessing" class="w-4 h-4 transform group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
-            </button>
+            <div class="flex gap-2">
+              <button v-if="bookingStep > 1" @click="bookingStep--" class="px-6 py-3 text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition font-semibold text-sm">Back</button>
+              <button v-if="bookingStep < 3" @click="nextStep" class="bg-slate-900 hover:bg-indigo-600 text-white px-8 py-3 rounded-xl transition-all font-semibold text-sm shadow-lg">Next Step</button>
+              <button v-if="bookingStep === 3" @click="processDP" :disabled="isProcessing || totalDays <= 0" class="bg-indigo-600 hover:bg-indigo-500 text-white px-8 py-3 rounded-xl transition-all font-semibold text-sm shadow-lg shadow-indigo-500/30 disabled:opacity-50 disabled:shadow-none flex items-center justify-center gap-2 group">
+                <svg v-if="isProcessing" class="animate-spin h-4 w-4 text-white" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                <span>{{ isProcessing ? 'Processing...' : 'Pay Down Payment' }}</span>
+                <svg v-if="!isProcessing" class="w-4 h-4 transform group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -315,6 +395,7 @@ const selectedCar = ref(null)
 const selectedCarDetail = ref(null)
 const isProcessing = ref(false)
 const activeCategory = ref('All')
+const bookingStep = ref(1)
 
 const filteredCars = computed(() => {
   if (activeCategory.value === 'All') return store.cars
@@ -333,7 +414,13 @@ const proceedToBookFromDetail = () => {
 
 const bookingForm = ref({
   startDate: '',
-  endDate: ''
+  endDate: '',
+  pickupTime: '10:00',
+  phoneNumber: '',
+  address: '',
+  ktpFile: null,
+  simFile: null,
+  paymentMethod: 'cash_with_dp'
 })
 
 onMounted(() => {
@@ -354,8 +441,32 @@ const openBookingModal = (car) => {
     return
   }
   selectedCar.value = car
-  bookingForm.value = { startDate: '', endDate: '' }
+  bookingStep.value = 1
+  bookingForm.value = { 
+    startDate: '', endDate: '', pickupTime: '10:00', phoneNumber: store.profile?.phone_number || '',
+    address: '', ktpFile: null, simFile: null, paymentMethod: 'cash_with_dp' 
+  }
   showModal.value = true
+}
+
+const nextStep = () => {
+  if (bookingStep.value === 1) {
+    if (!bookingForm.value.startDate || !bookingForm.value.endDate) {
+      store.showToast('Please select pickup and return dates.', 'error')
+      return
+    }
+    if (!bookingForm.value.phoneNumber || !bookingForm.value.address) {
+      store.showToast('Please provide your phone number and address.', 'error')
+      return
+    }
+    bookingStep.value = 2
+  } else if (bookingStep.value === 2) {
+    if (!bookingForm.value.ktpFile || !bookingForm.value.simFile) {
+      store.showToast('Please upload both KTP and SIM for verification.', 'error')
+      return
+    }
+    bookingStep.value = 3
+  }
 }
 
 const totalDays = computed(() => {
@@ -381,31 +492,86 @@ const processDP = async () => {
   isProcessing.value = true
   
   try {
-    const { data: trx, error: trxError } = await supabase.from('transactions').insert({
+    // 1. Upload Documents to Supabase Storage (assuming bucket 'rental_documents')
+    let ktpUrl = null
+    let simUrl = null
+
+    if (bookingForm.value.ktpFile) {
+      const ext = bookingForm.value.ktpFile.name.split('.').pop()
+      const ktpName = `ktp_${store.user.id}_${Date.now()}.${ext}`
+      const { error: ktpErr } = await supabase.storage.from('rental_documents').upload(ktpName, bookingForm.value.ktpFile)
+      if (ktpErr) throw new Error('KTP Upload Failed: ' + ktpErr.message)
+      ktpUrl = supabase.storage.from('rental_documents').getPublicUrl(ktpName).data.publicUrl
+    }
+
+    if (bookingForm.value.simFile) {
+      const ext = bookingForm.value.simFile.name.split('.').pop()
+      const simName = `sim_${store.user.id}_${Date.now()}.${ext}`
+      const { error: simErr } = await supabase.storage.from('rental_documents').upload(simName, bookingForm.value.simFile)
+      if (simErr) throw new Error('SIM Upload Failed: ' + simErr.message)
+      simUrl = supabase.storage.from('rental_documents').getPublicUrl(simName).data.publicUrl
+    }
+
+    // Notice: We are now using the correct rentals table instead of the old transactions simulation in Home.vue
+    const payload = {
       user_id: store.user.id,
       car_id: selectedCar.value.id,
       start_date: bookingForm.value.startDate,
       end_date: bookingForm.value.endDate,
+      pickup_time: bookingForm.value.pickupTime,
+      phone_number: bookingForm.value.phoneNumber,
+      ktp_url: ktpUrl,
+      sim_url: simUrl,
+      address: bookingForm.value.address,
       total_price: totalPrice.value,
       dp_amount: dpAmount.value,
-      payment_status: 'pending'
-    }).select().single()
+      user_name: store.user.user_metadata?.full_name || store.user.email,
+      user_email: store.user.email,
+      car_name: selectedCar.value.name,
+      payment_method: bookingForm.value.paymentMethod
+    }
 
-    if (trxError) throw trxError
-
-    await new Promise(r => setTimeout(r, 2000)) // Fake Payment Gateway
-
-    const response = await fetch('http://localhost:3000/api/payment/dp-success', {
+    const response = await fetch('http://localhost:3000/api/rentals/book', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ transactionId: trx.id })
+      body: JSON.stringify(payload)
     })
-
+    
     const result = await response.json()
     if (!result.success) throw new Error(result.message)
 
-    store.showToast('Down Payment successful! A WhatsApp confirmation message has been sent.', 'success')
+    const rentalId = result.rental_id
     showModal.value = false
+    
+    // Trigger Midtrans payment
+    window.snap.pay(result.token, {
+      onSuccess: async function(snapResult){
+        try {
+          await fetch('http://localhost:3000/api/rentals/update-status', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ 
+              rental_id: rentalId, 
+              status: 'dp_paid', 
+              midtrans_transaction_id: snapResult.transaction_id || snapResult.order_id
+            })
+          })
+        } catch(e) { console.error('Status update error:', e) }
+        store.showToast('Payment successful! Your booking is confirmed.', 'success')
+        router.push('/my-orders')
+      },
+      onPending: function(snapResult){
+        store.showToast('Waiting for your payment to be confirmed...', 'info')
+        router.push('/my-orders')
+      },
+      onError: function(snapResult){
+        store.showToast('Payment failed! Please try again.', 'error')
+      },
+      onClose: function(){
+        store.showToast('Payment popup closed. Your booking is saved but payment not complete.', 'info')
+        router.push('/my-orders')
+      }
+    })
   } catch (error) {
     console.error(error)
     store.showToast('An error occurred: ' + error.message, 'error')
